@@ -1,6 +1,6 @@
 # OpenSheetDiff 离线表格对账
 
-[English](README.md) · [单文件应用](OpenSheetDiff.html) · [验收样本](test/cases)
+[English](README.md) · [下载单文件应用](https://github.com/longint2/opensheetdiff/releases/latest/download/OpenSheetDiff.html) · [验收样本](test/cases)
 
 将 **OpenSheetDiff.html** 保存到本机，用新版 Chrome 打开即可。无需安装软件、登录或上传文件。打开后会显示一组虚构订单，两张表中有 2 行新增、1 行删除、3 行修改、4 行未变。修改涉及 4 个单元格。
 

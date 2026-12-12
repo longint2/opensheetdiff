@@ -1,6 +1,6 @@
 # OpenSheetDiff
 
-[简体中文](README.zh-CN.md) · [Offline app](OpenSheetDiff.html) · [Regression fixtures](test/cases)
+[简体中文](README.zh-CN.md) · [Download offline app](https://github.com/longint2/opensheetdiff/releases/latest/download/OpenSheetDiff.html) · [Regression fixtures](test/cases)
 
 **Compare two spreadsheets by ID, even when the rows have moved.** See added orders, removed records and changed cells with the original row numbers. Duplicate headers or keys stop the comparison and point to the conflict.
 
