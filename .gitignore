@@ -1,0 +1,13 @@
+node_modules/
+.DS_Store
+*.xlsx
+*.csv
+*.tsv
+*.html
+*.json
+!OpenSheetDiff.html
+!test/inline.xlsx
+!test/shared.xlsx
+!test/cases/**/before.csv
+!test/cases/**/after.csv
+!test/cases/cases.json

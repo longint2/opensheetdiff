@@ -1,0 +1,50 @@
+[
+  {
+    "name": "01-duplicate-header",
+    "key": "order_id",
+    "expected": "ambiguous",
+    "reason": "两个 amount 列同名，必须说明列位置或要求用户映射。禁止报告一致。"
+  },
+  {
+    "name": "02-unique-header",
+    "key": "order_id",
+    "expected": "changed",
+    "reason": "同一行两格变化，125 变为 126。"
+  },
+  {
+    "name": "03-reordered",
+    "key": "order_id",
+    "expected": "equal",
+    "reason": "只有行顺序改变。"
+  },
+  {
+    "name": "04-duplicate-key",
+    "key": "order_id",
+    "expected": "ambiguous",
+    "reason": "列出重复键及行号，不能用后一行覆盖前一行。"
+  },
+  {
+    "name": "05-leading-zero",
+    "key": "order_id",
+    "expected": "changed",
+    "reason": "标识符改变，应报告一行删除、一行新增。"
+  },
+  {
+    "name": "06-large-id",
+    "key": "order_id",
+    "expected": "changed",
+    "reason": "超过 JavaScript 安全整数范围的两个不同标识符。"
+  },
+  {
+    "name": "07-decimal",
+    "key": "order_id",
+    "expected": "changed",
+    "reason": "按金额精确比较，只有 b 有变化。"
+  },
+  {
+    "name": "08-quoted",
+    "key": "order_id",
+    "expected": "changed",
+    "reason": "引号中的逗号和换行属于一个单元格。"
+  }
+]

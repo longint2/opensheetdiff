@@ -1,0 +1,758 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OpenSheetDiff</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#202338;--muted:#666c80;--line:#e2e3eb;--accent:#5744c7;--bg:#f6f7fb;--shade:#efedff;--green:#087259;--red:#b43d48;--gold:#9c5613}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1110px,93%);margin:0 auto}
+header,footer,.row,.brand,.source,.file,.data{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:20px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:22px;font-weight:730;letter-spacing:-.8px}
+#offline,p,footer,small,#count,.pages{font-size:13px;color:var(--muted)}
+#offline:before{content:"";margin-right:7px;display:inline-block;background:#14a97e;width:8px;height:8px;border-radius:50%}
+h1,h2,p{margin:0}h1{font-size:31px;line-height:1.3;letter-spacing:-.9px}h2{font-size:20px;letter-spacing:-.3px}
+button,select,summary,input{font:inherit;color:inherit;border:1px solid #d9dae5;background:white;border-radius:8px;padding:8px 13px;max-width:100%;min-width:0}
+button,select,summary,label{cursor:pointer}
+button:hover:not(:disabled),summary:hover,.source.over{border-color:#8d7ff0;color:var(--accent)}
+button:disabled,details.disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid #aa9ffc;outline-offset:2px}
+#language,.pages button{font-size:13px;padding:5px 11px}
+.hero{margin:26px 0 19px}#intro{margin-top:6px;font-size:14px}
+section,.card{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 2px 3px #252a5904}
+.setup{padding:19px 21px}#sources{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.source{border:1.5px dashed #c8c8e4;border-radius:11px;background:#fbfbfe;padding:16px;min-width:0;gap:9px}
+.source.over{background:var(--shade)}.source button{font-size:13px;color:var(--accent);font-weight:550}
+.source select{width:100%;padding:5px 9px}
+.file{justify-content:flex-start;flex-wrap:nowrap;min-width:0;flex:1}
+.file i{font-size:17px;font-weight:650;font-style:normal;padding:8px 13px;border-radius:10px;background:#eae7ff;color:#5744c7}
+.source:nth-child(2) i{background:#def7ef;color:#127966}
+.file div{min-width:0}.file b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.file small{display:block}
+#options{display:grid;grid-template-columns:1fr 1fr minmax(170px,22%);gap:16px;margin:16px 0 10px}
+details{position:relative;min-width:0}
+summary{list-style:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding-right:28px}
+summary::-webkit-details-marker{display:none}summary:after{content:"⌄";position:absolute;right:13px;color:var(--muted)}
+.choices{position:absolute;width:100%;top:calc(100% + 4px);z-index:3;box-shadow:0 10px 34px #2023381a;border:1px solid var(--line);background:white;padding:6px;border-radius:10px;max-height:235px;overflow:auto}
+label{display:flex;padding:8px;align-items:center;gap:9px;overflow-wrap:anywhere}
+label:hover{background:var(--bg)}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex-shrink:0}
+.primary{background:var(--accent);color:white;border-color:var(--accent);font-weight:600}
+button.primary:hover:not(:disabled){background:#4232ad;color:white}
+#status:not(:empty){border:1px solid #dad5fc;padding:14px 18px;background:#efedff;color:#5142b1;border-radius:10px;margin-top:16px;overflow-wrap:anywhere}
+#status.error:not(:empty){background:#fff3e3;border-color:#f4d09f;color:#874909}
+.headline{margin:23px 0 12px}.headline button{font-size:13px}
+#totals{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:15px}
+.card{padding:16px 20px;border-radius:12px}.card b{font-size:29px;letter-spacing:-.8px;display:block;line-height:1.3;margin-top:4px}
+.card small{display:flex;align-items:center;gap:8px}
+.card small:before{content:"";display:inline-block;background:var(--color);width:8px;height:8px;border-radius:3px}
+.added{--color:#159e7b;--badge:#dcf7ec;--txt:var(--green)}
+.removed{--color:#e46675;--badge:#fde9ee;--txt:var(--red)}
+.changed{--color:#e9a23e;--badge:#fff0d6;--txt:var(--gold)}
+.unchanged{--color:#949bad}
+.ledger{overflow:hidden}
+.toolbar{padding:13px 18px}.toolbar input{font-size:13px;width:250px;background:#fafbfe}
+#tabs{display:flex;gap:4px;flex-wrap:wrap}
+#tabs button{border:0;padding:7px 12px;color:var(--muted);font-size:13px}
+#tabs button[aria-pressed=true]{background:var(--shade);color:var(--accent);font-weight:600}
+.entry{display:grid;grid-template-columns:10% 19% minmax(0,1fr) 12%;padding:14px 22px;gap:12px;align-items:start;border-top:1px solid var(--line);font-size:13px}
+.entry.top{background:#f8f9fc;color:var(--muted);font-size:12px;padding-top:9px;padding-bottom:9px}
+.entry>*{min-width:0;overflow-wrap:anywhere}.badge{background:var(--badge);color:var(--txt);font-weight:600;padding:3px 8px;font-size:12px;border-radius:6px;justify-self:start}
+.key{font:600 13px/1.7 ui-monospace,monospace;white-space:pre-wrap}
+.data{justify-content:flex-start;gap:7px;align-items:baseline;white-space:pre-wrap}
+.data+.data{margin-top:6px}.data small{min-width:90px}.old,.new{padding:1px 5px;border-radius:4px}
+.old{background:#fff0f1;color:var(--red)}.new{background:#e3f7f0;color:var(--green)}
+.data span{overflow-wrap:anywhere;max-width:100%}.empty{padding:34px;text-align:center;color:var(--muted);border-top:1px solid var(--line)}
+.pages{padding:11px 20px;border-top:1px solid var(--line)}#privacy{margin:12px 0}
+footer{border-top:1px solid var(--line);margin:32px 0 18px;padding:15px 0;font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:840px){
+ #sources{gap:10px}.source{padding:12px}#options{gap:10px;grid-template-columns:1fr 1fr 140px}
+ .entry{grid-template-columns:12% 18% auto 14%;padding:12px 15px}.card{padding:13px}
+}
+@media(max-width:680px){
+ header{padding:14px 0}.brand{font-size:18px;gap:6px}.brand svg{width:27px}#offline{display:none}
+ h1{font-size:26px}.hero{margin:17px 0 14px}.setup{padding:12px}#sources,#options{grid-template-columns:1fr}
+ #totals{grid-template-columns:1fr 1fr;gap:8px}.card{padding:11px 14px}.card b{font-size:24px}
+ .entry{grid-template-columns:auto minmax(0,1fr) auto;gap:7px 11px}.entry.top{display:none}.entry>div{grid-row:2;grid-column:1/-1}
+ .entry>small:before{content:"A / B   "}.toolbar input{width:100%}.toolbar{padding:10px}#tabs button{padding:7px 8px}
+ .headline{margin:18px 0 10px}.headline button{padding:7px 10px}.pages{padding:10px}
+ .source button{padding:7px 9px}.data small{min-width:72px}
+}
+@media(max-width:680px){.choices{position:static;box-shadow:none;margin-top:5px}.headline .row{gap:6px;flex-wrap:wrap}}
+.added .data span,.removed .data span{background:var(--bg);padding:2px 6px;border-radius:5px}
+</style>
+<main>
+  <header>
+    <div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#5847cd"/><path d="M8 9h9v8H8zm0 10h9v8H8z" fill="#fff"/><path d="M19 9h9v8h-9z" fill="#b8b5ff"/><path d="M19 19h9v8h-9z" fill="#78f1c6"/></svg>OpenSheetDiff</div>
+    <div class="row"><span id="offline"></span><button id="language"></button></div>
+  </header>
+  <div class="row hero">
+    <div><h1 id="title"></h1><p id="intro"></p></div>
+    <div class="row"><button id="demo"></button><button id="clear"></button></div>
+  </div>
+  <section class="setup">
+    <div id="sources"></div>
+    <div id="options">
+      <details id="keys"><summary></summary><div class="choices"></div></details>
+      <details id="numbers"><summary></summary><div class="choices"></div></details>
+      <button id="compare" class="primary"></button>
+    </div>
+    <p id="hint"></p>
+  </section>
+  <div id="status" role="status"></div>
+  <div id="results" hidden>
+    <div class="row headline"><h2 id="heading"></h2><div class="row"><button id="summary"></button><button id="export"></button><button class="primary" id="saveHtml"></button></div></div>
+    <div id="totals"></div>
+    <section class="ledger">
+      <div class="row toolbar"><div id="tabs"></div><input id="query" type="search"></div>
+      <div id="table"></div>
+      <div class="row pages"><span id="count"></span><div class="row"><button id="prev">←</button><span id="page"></span><button id="next">→</button></div></div>
+    </section>
+    <p id="privacy"></p>
+  </div>
+  <footer><span>OpenSheetDiff &nbsp; / &nbsp; v0.1.0</span><span id="limits"></span></footer>
+</main>
+<script type="application/json" id="snapshot">null</script>
+<script>// The browser and CLI use exactly the same parser and comparison rules.
+const SheetDiff = (() => {
+  'use strict';
+  const maxBytes = 12 * 1024 * 1024;
+  const maxCells = 500000;
+  const maxCols = 512;
+  const maxRows = 50000;
+
+  class Problem extends Error {
+    constructor(code, context = {}) {
+      super(code + ' ' + JSON.stringify(context));
+      this.code = code;
+      this.context = context;
+    }
+  }
+  function fail(code, context) { throw new Problem(code, context); }
+
+  function utf8(bytes) {
+    if (bytes.length > maxBytes) fail('size');
+    try {
+      return new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    } catch { fail('utf8'); }
+  }
+
+  // Rows carry physical source line numbers, including multiline CSV records.
+  function csv(source, delimiter = ',') {
+    const rows = [];
+    let line = 1, start = 1, cells = 0;
+    let values = [], field = '', quoted = false, ended = false;
+    function pushField() {
+      if (++cells > maxCells || values.length >= maxCols) fail('size');
+      values.push(field);
+      field = '';
+      ended = false;
+    }
+    function pushRow() {
+      pushField();
+      if (rows.length >= maxRows + 1) fail('size');
+      rows.push({line:start, values});
+      values = [];
+    }
+    for (let i = source.startsWith('\uFEFF') ? 1 : 0; i < source.length; i++) {
+      const ch = source[i];
+      if (ch === '\0') fail('csv', {line});
+      if (quoted) {
+        if (ch === '"') {
+          if (source[i+1] === '"') { i++; field += '"'; }
+          else { quoted = false; ended = true; }
+        } else {
+          if (ch === '\n' || (ch === '\r' && source[i+1] !== '\n')) line++;
+          field += ch;
+        }
+      } else if (ch === delimiter) pushField();
+      else if (ch === '\n' || ch === '\r') {
+        pushRow();
+        if (ch === '\r' && source[i+1] === '\n') i++;
+        start = ++line;
+      } else if (ended) fail('csv', {line});
+      else if (ch === '"') {
+        if (field) fail('csv', {line});
+        quoted = true;
+      } else field += ch;
+    }
+    if (quoted) fail('csv', {line:start});
+    if (field || values.length || ended) pushRow();
+    return table(rows);
+  }
+
+  function table(rows) {
+    if (!rows.length || !rows[0].values.length) fail('empty');
+    const headers = rows[0].values.map(h => h.trim());
+    const index = new Map();
+    headers.forEach((h, i) => {
+      if (!h) fail('noHeader', {column:i+1});
+      if (index.has(h)) fail('duplicateHeader', {name:h, first:index.get(h)+1, second:i+1});
+      index.set(h,i);
+    });
+    for (const row of rows) {
+      if (row.values.length !== headers.length)
+        fail('width', {line:row.line, expected:headers.length, actual:row.values.length});
+    }
+    return {headers, index, rows:rows.slice(1)};
+  }
+
+  // Normalize plain decimal strings without ever converting a value to Number.
+  function decimal(raw, location) {
+    if (raw === '') return '';
+    if (!/^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(raw))
+      fail('decimal', location);
+    const [integer, fraction = ''] = raw.replace(/^[+-]/,'').split('.');
+    const whole = integer.replace(/^0+/,'') || '0';
+    let end = fraction.length;
+    while (end && fraction[end-1] === '0') end--;
+    const negative = raw[0] === '-' && (whole !== '0' || end);
+    return (negative ? '-' : '') + whole + '.' + fraction.slice(0,end);
+  }
+
+  function prepare(t, keys, numbers, side) {
+    const map = new Map();
+    for (const row of t.rows) {
+      const id = keys.map(column => {
+        const value = row.values[t.index.get(column)];
+        if (!value.trim()) fail('emptyKey', {side,line:row.line,column});
+        return value;
+      });
+      const token = JSON.stringify(id);
+      if (map.has(token))
+        fail('duplicateKey', {side, first:map.get(token).line, second:row.line});
+      const normalized = numbers.map(column =>
+        decimal(row.values[t.index.get(column)], {side,line:row.line,column}));
+      map.set(token, {...row,id,normalized});
+    }
+    return map;
+  }
+
+  function compare(a,b,keys,numbers=[]) {
+    if (a.headers.length !== b.headers.length || a.headers.some(h=>!b.index.has(h))) {
+      fail('schema', {onlyBefore:a.headers.filter(h=>!b.index.has(h)),
+        onlyAfter:b.headers.filter(h=>!a.index.has(h))});
+    }
+    const selected = [...keys,...numbers];
+    if (!keys.length || new Set(selected).size !== selected.length ||
+        selected.some(h=>!a.index.has(h))) fail('selection');
+    const left = prepare(a,keys,numbers,'before');
+    const right = prepare(b,keys,numbers,'after');
+    const fields = a.headers.filter(h=>!keys.includes(h)).map(name=>({
+      name, i:a.index.get(name), j:b.index.get(name), d:numbers.indexOf(name)
+    }));
+    const changes = [];
+    const counts = {added:0,removed:0,changed:0,unchanged:0,cells:0};
+    for (const [token,old] of left) {
+      const next = right.get(token);
+      if (!next) {
+        counts.removed++;
+        changes.push({kind:'removed', key:old.id, beforeLine:old.line,
+          values:Object.fromEntries(a.headers.map((h,i)=>[h,old.values[i]]))});
+        continue;
+      }
+      const edits = [];
+      for (const {name,i,j,d} of fields) {
+        const before = old.values[i], after = next.values[j];
+        if (d >= 0 ? old.normalized[d] !== next.normalized[d] : before !== after)
+          edits.push({name,before,after});
+      }
+      if (edits.length) {
+        counts.changed++;
+        counts.cells += edits.length;
+        changes.push({kind:'changed', key:old.id, beforeLine:old.line, afterLine:next.line, edits});
+      } else counts.unchanged++;
+    }
+    for (const [token,next] of right) {
+      if (!left.has(token)) {
+        counts.added++;
+        changes.push({kind:'added', key:next.id, afterLine:next.line,
+          values:Object.fromEntries(b.headers.map((h,i)=>[h,next.values[i]]))});
+      }
+    }
+    return {status:changes.length ? 'changed' : 'equal', keys, numbers, counts, changes};
+  }
+  return {Problem,fail,utf8,csv,table,compare,maxBytes,maxCells,maxRows,maxCols};
+})();
+if (typeof module !== 'undefined') module.exports = SheetDiff;
+</script>
+<script>// Read ordinary, unencrypted XLSX packages locally. Never evaluate formulas or
+// resolve external relationships. Stored numeric cells remain decimal strings.
+const ExcelReader = (() => {
+  'use strict';
+  const {fail,maxRows,maxCols,maxCells,maxBytes,table} = SheetDiff;
+  const crcTable = Uint32Array.from({length:256}, (_,n)=>{
+    for (let i=0;i<8;i++) n = n&1 ? 0xedb88320 ^ (n>>>1) : n>>>1;
+    return n;
+  });
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const b of bytes) crc = crcTable[(crc^b)&255] ^ (crc>>>8);
+    return (crc ^ 0xffffffff)>>>0;
+  }
+  function archive(buffer) {
+    if (buffer.byteLength>maxBytes) fail('size');
+    const view = new DataView(buffer);
+    const u16 = i=>view.getUint16(i,true);
+    const u32 = i=>view.getUint32(i,true);
+    const decode = bytes=>new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+    const entries = new Map();
+    let end = view.byteLength-22;
+    while (end>=Math.max(0,view.byteLength-65557) && u32(end)!==0x06054b50) end--;
+    if (end<0 || u32(end)!==0x06054b50 || end+22+u16(end+20)!==view.byteLength ||
+        u16(end+4) || u16(end+6)) fail('workbook');
+    let pos = u32(end+16);
+    if (u16(end+10)>4096) fail('size');
+    for (let i=0;i<u16(end+10);i++) {
+      if (u32(pos)!==0x02014b50 || (u16(pos+8)&1)) fail('workbook');
+      const name = decode(new Uint8Array(buffer,pos+46,u16(pos+28)));
+      if (entries.has(name)) fail('workbook');
+      entries.set(name,{method:u16(pos+10), crc:u32(pos+16), packed:u32(pos+20),
+        size:u32(pos+24), offset:u32(pos+42)});
+      pos += 46+u16(pos+28)+u16(pos+30)+u16(pos+32);
+    }
+    async function xml(name) {
+      const item = entries.get(name);
+      if (!item || u32(item.offset)!==0x04034b50) fail('workbook');
+      if (item.size > 20*1024*1024) fail('size');
+      const start = item.offset+30+u16(item.offset+26)+u16(item.offset+28);
+      const input = new Uint8Array(buffer,start,item.packed);
+      let bytes = input;
+      if (item.method===8) {
+        if (!globalThis.DecompressionStream) fail('browser');
+        const reader = new Blob([input]).stream()
+          .pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        bytes = new Uint8Array(item.size);
+        let length = 0;
+        while (true) {
+          const {done,value} = await reader.read();
+          if (done) break;
+          if (length+value.length>item.size) { await reader.cancel(); fail('workbook'); }
+          bytes.set(value,length);
+          length += value.length;
+        }
+        if (length!==item.size) fail('workbook');
+      } else if (item.method!==0) fail('workbook');
+      if (bytes.length!==item.size || crc32(bytes)!==item.crc) fail('workbook');
+      const source = decode(bytes);
+      if (/<!DOCTYPE|<!ENTITY/i.test(source)) fail('workbook');
+      const doc = new DOMParser().parseFromString(source,'application/xml');
+      if (doc.getElementsByTagNameNS('*','parsererror').length) fail('workbook');
+      return doc;
+    }
+    return {xml,has:path=>entries.has(path)};
+  }
+
+  const tags = (node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
+  function content(node) {
+    return tags(node,'t').filter(t=>t.parentNode.localName!=='rPh')
+      .map(t=>t.textContent).join('').replace(/_x([0-9a-f]{4})_/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
+  }
+  function sheet(doc, strings) {
+    const area = tags(doc,'sheetData')[0];
+    if (!area) fail('workbook');
+    if (tags(doc,'mergeCell').length) fail('merged');
+    const rows = [];
+    let width = 0, previous = 0;
+    for (const node of tags(area,'row')) {
+      const line = Number(node.getAttribute('r'));
+      if (!Number.isSafeInteger(line) || line<=previous || line>1048576) fail('workbook');
+      previous = line;
+      const values = [], seen = new Set();
+      for (const c of tags(node,'c')) {
+        const ref = c.getAttribute('r') || '';
+        const match = /^([A-Z]{1,3})(\d+)$/.exec(ref);
+        if (!match || Number(match[2])!==line || seen.has(ref)) fail('workbook');
+        seen.add(ref);
+        if (tags(c,'f').length) fail('formula',{cell:ref});
+        const type = c.getAttribute('t') || 'n';
+        let value = tags(c,'v')[0]?.textContent ?? '';
+        if (type==='s') {
+          if (!/^\d+$/.test(value) || strings[Number(value)]===undefined) fail('workbook');
+          value = strings[Number(value)];
+        } else if (type==='inlineStr') value = content(c);
+        else if (type==='b') {
+          if (!['0','1'].includes(value)) fail('workbook');
+          value = value==='1' ? 'TRUE' : 'FALSE';
+        } else if (!['n','str','d'].includes(type)) fail('cell',{cell:ref});
+        if (value==='') continue;
+        let column = 0;
+        for (const ch of match[1]) column = column*26+ch.charCodeAt(0)-64;
+        if (column>maxCols) fail('size');
+        values[column-1] = value;
+      }
+      if (!values.length) continue;
+      if (!rows.length) width = values.length;
+      if (values.length>width) fail('width',{line,expected:width,actual:values.length});
+      if ((rows.length+1)*width>maxCells || rows.length>maxRows) fail('size');
+      rows.push({line,values:Array.from({length:width},(_,i)=>values[i]??'')});
+    }
+    return table(rows);
+  }
+  async function open(buffer) {
+    const zip = archive(buffer);
+    const root = await zip.xml('xl/workbook.xml');
+    const relations = await zip.xml('xl/_rels/workbook.xml.rels');
+    const targets = new Map();
+    for (const r of tags(relations,'Relationship')) {
+      if (r.getAttribute('TargetMode')==='External' ||
+          !r.getAttribute('Type')?.endsWith('/worksheet')) continue;
+      const path = r.getAttribute('Target');
+      targets.set(r.getAttribute('Id'),path.startsWith('/') ? path.slice(1) : 'xl/'+path);
+    }
+    const sheets = tags(root,'sheet').map(s=>{
+      const id = Array.from(s.attributes).find(a=>a.localName==='id')?.value;
+      return {name:s.getAttribute('name'),path:targets.get(id)};
+    }).filter(s=>s.path);
+    if (!sheets.length) fail('workbook');
+    const strings = zip.has('xl/sharedStrings.xml') ?
+      tags(await zip.xml('xl/sharedStrings.xml'),'si').map(content) : [];
+    return {names:sheets.map(s=>s.name), read:async i=>sheet(await zip.xml(sheets[i].path),strings)};
+  }
+  return {open};
+})();
+</script>
+<script>'use strict';
+const $ = id=>document.getElementById(id);
+const add = (parent, tag, text='', cls='')=>{
+  const element = document.createElement(tag);
+  element.className = cls;
+  element.textContent = text;
+  parent.appendChild(element);
+  return element;
+};
+let zh = navigator.language.startsWith('zh');
+const t = (en,cn)=>zh ? cn : en;
+const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],filter:'all',page:0};
+const snapshot = JSON.parse($('snapshot').textContent);
+// Capture the empty template before file names, fields or results reach the DOM.
+const template = snapshot ? null : document.documentElement.cloneNode(true);
+const groups = ['keys','numbers'];
+const statusName = key=>({
+  added:t('Added','新增'),removed:t('Removed','删除'),changed:t('Changed','修改'),
+  unchanged:t('Unchanged','未变'),all:t('All changes','全部差异')
+})[key];
+const fmt = n=>n.toLocaleString('en-US');
+const sideName = i=>i===0 ? 'A' : 'B';
+const values = v=>v==='' ? t('(empty)','（空值）') : v.trim()!==v ? JSON.stringify(v) : v;
+
+function explain(error) {
+  const c = error.context || {};
+  const prefix = c.side ? (c.side==='before'?'A':'B')+' · ' : '';
+  const messages = {
+    duplicateHeader:t('Duplicate header “'+c.name+'” in columns '+c.first+' and '+c.second+'. Rename one column in both files.',
+      '第 '+c.first+'、'+c.second+' 列都叫“'+c.name+'”。请在两份表中为它们设置不同的列名。'),
+    duplicateKey:t('Rows '+c.first+' and '+c.second+' have the same key. Add another key column.',
+      '第 '+c.first+'、'+c.second+' 行的主键重复。请增加一个主键列，或核对原表。'),
+    emptyKey:t('Missing key in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行的主键列“'+c.column+'”为空。'),
+    decimal:t('Expected a plain decimal in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行“'+c.column+'”不是普通十进制数，请核对或取消该列的金额比较。'),
+    schema:t('Column names differ.','列名不一致，请先对齐两表。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
+    selection:t('Choose at least one key. Key and decimal columns must be separate.','请至少选择一列主键，主键和金额列不能重叠。'),
+    noHeader:t('Column '+c.column+' has no header.','第 '+c.column+' 列没有列名。'),
+    empty:t('No header row found.','未找到表头。'),
+    width:t('Row '+c.line+' has '+c.actual+' fields. Expected '+c.expected+'.','第 '+c.line+' 行有 '+c.actual+' 列，表头有 '+c.expected+' 列。'),
+    csv:t('Invalid quoting or character at line '+c.line+'.','第 '+c.line+' 行的引号或字符格式有误。'),
+    formula:t('Formula at '+c.cell+'. Export values first.',c.cell+' 包含公式，请先导出为纯值。'),
+    merged:t('Merged cells detected. Unmerge them and fill the keys.','发现合并单元格，请先取消合并并补齐主键。'),
+    cell:t('Unsupported cell or Excel error at '+c.cell+'.',c.cell+' 有错误或不支持的单元格类型。'),
+    utf8:t('Save the file as UTF-8 CSV or TSV.','请另存为 UTF-8 编码的 CSV 或 TSV。'),
+    format:t('Choose a .csv, .tsv or .xlsx file.','请选择 .csv、.tsv 或 .xlsx 文件。'),
+    size:t('File exceeds a size or table limit. Split it into smaller tables.','文件或表格超过限制，请拆分后再比较。'),
+    browser:t('Use a recent Chrome, Edge or Firefox browser.','请使用新版 Chrome、Edge 或 Firefox。'),
+    workbook:t('Cannot read this workbook. Try an unencrypted .xlsx or UTF-8 CSV.','无法读取此工作簿，请使用未加密的标准 .xlsx 文件或 UTF-8 CSV。')
+  };
+  return prefix+(messages[error.code] || messages.workbook);
+}
+function invalidate() {
+  state.result = null;
+  state.error = null;
+  state.filter = 'all';
+  state.page = 0;
+  $('query').value = '';
+}
+function loadDemo() {
+  invalidate();
+  state.demo = true;
+  state.keys = ['order_id'];
+  state.numbers = ['amount'];
+  const header='order_id,region,amount,status\n';
+  const records = [
+    ['SO-1048,Tokyo,148.00,Paid','SO-1049,London,99.50,Paid','SO-1050,Paris,160.00,Pending',
+     'SO-1051,Beijing,328.00,Paid','SO-1052,Singapore,58.90,Pending','SO-1053,Tokyo,149.00,Paid',
+     'SO-1054,Paris,221.00,Paid','SO-1055,London,124.00,Paid'],
+    ['SO-1051,Beijing,328,Paid','SO-1048,Tokyo,184.00,Paid','SO-1049,London,99.50,Paid',
+     'SO-1050,Paris,160.00,Paid','SO-1052,Singapore,59.90,Paid','SO-1054,Paris,221.00,Paid',
+     'SO-1055,London,124.00,Paid','SO-1056,Seoul,79.90,Pending','SO-1057,Paris,320.00,Paid']
+  ];
+  state.files = records.map((rows,i)=>({name:i?'orders-new.csv':'orders-old.csv',
+    table:SheetDiff.csv(header+rows.join('\n'))}));
+  compare();
+}
+function clearFiles() {
+  invalidate();
+  state.files = [null,null];
+  state.keys = [];
+  state.numbers = [];
+  state.demo = false;
+}
+function selectable() {
+  const [a,b] = state.files.map(x=>x?.table);
+  return a && b ? a.headers.filter(h=>b.index.has(h)) : [];
+}
+function defaults() {
+  const names = selectable();
+  const liked = names.find(h=>/^(order_?id|id|订单号|编号)$/i.test(h));
+  state.keys = names.length ? [liked || names[0]] : [];
+  state.numbers = [];
+}
+async function readFile(file,i,sheetIndex=0,book=null) {
+  if (!file) return;
+  if (state.demo) clearFiles();
+  invalidate();
+  const item = {name:file.name,file,book,sheetIndex,busy:true};
+  state.files[i] = item;
+  defaults();
+  render();
+  try {
+    if (file.size>SheetDiff.maxBytes) SheetDiff.fail('size');
+    if (/\.xlsx$/i.test(file.name)) {
+      item.book = book || await ExcelReader.open(await file.arrayBuffer());
+      item.table = await item.book.read(sheetIndex);
+    } else if (/\.(csv|tsv)$/i.test(file.name)) {
+      const source = SheetDiff.utf8(new Uint8Array(await file.arrayBuffer()));
+      item.table = SheetDiff.csv(source,/\.tsv$/i.test(file.name)?'\t':',');
+    } else SheetDiff.fail('format');
+  } catch (error) {
+    item.error = error;
+  }
+  if (state.files[i] !== item) return;
+  item.busy = false;
+  defaults();
+  render();
+}
+function source(item,i) {
+  const box = add($('sources'),'div','','source');
+  const info = add(box,'div','','file');
+  add(info,'i',sideName(i));
+  const label = add(info,'div');
+  const name = item?.name || (i===0 ? t('Original file','原始文件') : t('Updated file','更新文件'));
+  add(label,'b',name).title = name;
+  const hint = item?.busy ? t('Reading…','读取中…') : item?.error ? t('Needs attention','需处理') :
+    item?.table ? fmt(item.table.rows.length)+t(' rows · ',' 行 · ')+item.table.headers.length+t(' columns',' 列') :
+    t('Drop CSV, TSV or XLSX here','拖入 CSV、TSV 或 XLSX');
+  add(label,'small',hint);
+  const pick = add(box,'input');
+  pick.type='file'; pick.hidden=true; pick.accept='.csv,.tsv,.xlsx'; pick.id='input'+i;
+  pick.onchange = ()=>readFile(pick.files[0],i);
+  const button = add(box,'button',item?t('Replace','替换文件'):t('Select file','选择文件'));
+  button.setAttribute('aria-label',button.textContent+' '+sideName(i));
+  button.onclick = ()=>pick.click();
+  box.ondragover = e=>{e.preventDefault();box.classList.add('over');};
+  box.ondragleave = ()=>box.classList.remove('over');
+  box.ondrop = e=>{e.preventDefault();box.classList.remove('over');readFile(e.dataTransfer.files[0],i);};
+  if (item?.book) {
+    const sel = add(box,'select');
+    sel.setAttribute('aria-label',t('Worksheet ','工作表 ')+sideName(i));
+    item.book.names.forEach((s,n)=>sel.add(new Option(s,n)));
+    sel.value = item.sheetIndex;
+    sel.onchange = ()=>readFile(item.file,i,+sel.value,item.book);
+  }
+}
+function captions() {
+  for (const key of groups) {
+    const prefix = key==='keys' ? t('Match by','主键') : t('Exact decimals','金额列');
+    const summary = $(key).querySelector('summary');
+    summary.textContent = prefix+'  ·  '+(state[key].join(', ') || t('None','未选择'));
+    summary.title = summary.textContent;
+  }
+}
+function options() {
+  const names = selectable();
+  for (const key of groups) {
+    const details = $(key);
+    details.open=false;
+    details.classList.toggle('disabled',!names.length);
+    const choices = details.querySelector('.choices');
+    choices.replaceChildren();
+    details.querySelector('summary').onclick = e=>{
+      if (!names.length) e.preventDefault();
+      $(key==='keys'?'numbers':'keys').open=false;
+    };
+    for (const name of names) {
+      const label = add(choices,'label');
+      const check = add(label,'input');
+      check.type='checkbox';
+      check.checked=state[key].includes(name);
+      label.append(name);
+      check.onchange = ()=>{
+        invalidate();
+        if (check.checked) {
+          state[key].push(name);
+          const other = key==='keys'?'numbers':'keys';
+          state[other] = state[other].filter(x=>x!==name);
+          $(other).querySelectorAll('input')[names.indexOf(name)].checked=false;
+        } else state[key]=state[key].filter(x=>x!==name);
+        captions();
+        results();
+      };
+    }
+  }
+  captions();
+}
+function compare() {
+  invalidate();
+  try {
+    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers);
+  } catch(error) { state.error = error; }
+  render();
+}
+function results() {
+  const result = state.result;
+  $('results').hidden = !result;
+  const errors = [];
+  state.files.forEach((x,i)=>{ if (x?.error) errors.push(sideName(i)+' · '+explain(x.error)); });
+  if (state.error) errors.push(explain(state.error));
+  $('status').className = errors.length ? 'error' : '';
+  $('status').textContent = errors.length ? t('Comparison stopped. ','无法确认是否一致。')+errors.join(' / ') :
+    result ? '' : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
+      t('Choose both files to start. Nothing is uploaded.','请分别选择两份文件。数据仅在本机处理。');
+  if (!result) {
+    $('table').replaceChildren();
+    $('totals').replaceChildren();
+    return;
+  }
+  const counts = result.counts;
+  $('heading').textContent = (state.demo ? t('Demo · ','示例 · ') : '')+
+    (result.changes.length ? t(fmt(result.changes.length)+' rows differ',fmt(result.changes.length)+' 行有差异') : t('Tables match','两表一致'));
+  $('totals').replaceChildren();
+  for (const k of ['added','removed','changed','unchanged']) {
+    const card = add($('totals'),'div','','card '+k);
+    add(card,'small',statusName(k)+(k==='changed'?t(' · '+fmt(counts.cells)+' cells',' · '+fmt(counts.cells)+' 个单元格'):''));
+    add(card,'b',fmt(counts[k]));
+  }
+  $('tabs').replaceChildren();
+  for (const key of ['all','changed','added','removed']) {
+    const tab = add($('tabs'),'button',statusName(key));
+    tab.setAttribute('aria-pressed',key===state.filter);
+    tab.onclick = ()=>{state.filter=key;state.page=0;results();};
+  }
+  rows();
+}
+function rows() {
+  const {result} = state;
+  const q = $('query').value.toLowerCase().trim();
+  const items = result.changes.filter(x=>(state.filter==='all' || state.filter===x.kind) &&
+    (!q || x.key.some(k=>k.toLowerCase().includes(q)) ||
+      (x.edits ? x.edits.some(e=>[e.name,e.before,e.after].some(v=>v.toLowerCase().includes(q))) :
+        Object.entries(x.values).flat().some(v=>v.toLowerCase().includes(q)))));
+  const count = items.length;
+  const pages = Math.max(1,Math.ceil(count/25));
+  $('count').textContent = fmt(count)+t(' rows',' 条记录');
+  $('page').textContent = (state.page+1)+' / '+pages;
+  $('prev').disabled = !state.page;
+  $('next').disabled = state.page+1>=pages;
+  const table = $('table');
+  table.replaceChildren();
+  if (!count) {
+    add(table,'div',result.changes.length?t('No matching changes','没有匹配的差异'):t('No differences for the selected rules.','按照当前规则，未发现差异。'),'empty');
+    return;
+  }
+  const top = add(table,'div','','entry top');
+  for (const h of [t('Change','类型'),result.keys.join(' · '),t('Details','变更明细'),t('Row A / B','行号 A / B')]) add(top,'span',h);
+  for (const item of items.slice(state.page*25,(state.page+1)*25)) {
+    const line = add(table,'div','','entry '+item.kind);
+    add(line,'span',statusName(item.kind),'badge');
+    add(line,'b',item.key.length===1 ? values(item.key[0]) : JSON.stringify(item.key),'key');
+    const details = add(line,'div');
+    if (item.edits) for (const edit of item.edits) {
+      const pair = add(details,'div','','data');
+      add(pair,'small',edit.name);
+      add(pair,'span',values(edit.before),'old');
+      add(pair,'span','→');
+      add(pair,'span',values(edit.after),'new');
+    } else {
+      const pair = add(details,'div','','data');
+      for (const [key,val] of Object.entries(item.values)) {
+        if (!result.keys.includes(key)) add(pair,'span',key+'  '+values(val));
+      }
+      if (!pair.children.length) add(pair,'small',t('Key only','仅有主键'));
+    }
+    add(line,'small',(item.beforeLine||'—')+' / '+(item.afterLine||'—'));
+  }
+}
+function saveFile(content,type,name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content],{type}));
+  link.download = name;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function saveHtml() {
+  const doc = template.cloneNode(true);
+  // Keep untrusted content out of HTML parsing, including closing script tags.
+  doc.querySelector('#snapshot').textContent = JSON.stringify({result:state.result,demo:state.demo,zh})
+    .replaceAll('<','\\u003c');
+  saveFile('<!doctype html>\n'+doc.outerHTML,'text/html','sheet-report.html');
+}
+function download(summary) {
+  const r = state.result;
+  const payload = summary ? {status:r.status,counts:r.counts} : r;
+  saveFile(JSON.stringify(payload,null,2),'application/json',summary?'sheet-summary.json':'sheet-diff.json');
+}
+function render() {
+  document.documentElement.lang = zh?'zh-CN':'en';
+  const copy = {
+    saveHtml:t('Save HTML report','导出 HTML 报告'),
+    language:t('中文','English'), offline:t('Offline · no upload','离线运行 · 文件不上传'),
+    title:t('Compare two tables','表格对账'),demo:t('Load sample','载入示例'),clear:t('Clear','清空'),
+    intro:state.demo ? t('Sample orders are loaded. Pick your first file to replace both samples.','当前为虚构订单示例。选择第一份文件后会自动清除两份示例。') :
+      t('Match records by key, even if rows or columns moved.','按主键匹配记录，行列顺序变化不影响结果。'),
+    compare:t('Compare tables','开始对比'),summary:t('Save counts','导出摘要'),export:t('Save details · JSON','导出明细 · JSON'),
+    hint:t('Keys stay as text. Decimal columns ignore trailing zeros. Excel uses stored values, not display formatting.',
+      '主键保留前导零。金额列按十进制精确比较，忽略末尾零。Excel 只读取存储值，不比较显示格式。'),
+    privacy:t('Counts contain no row data. Details include all differences, even when filtered.','摘要仅含状态与计数。明细包含全部差异和相关原值，不受当前筛选影响。'),
+    limits:t('Per file · 12 MiB · 50,000 rows · 512 columns · 500,000 cells','每份文件上限 · 12 MiB · 5 万行 · 512 列 · 50 万个单元格')
+  };
+  if (snapshot) {
+    copy.title = t('Comparison report','表格对账报告');
+    copy.intro = t('Match by ','主键 ')+state.result.keys.join(' · ')+t('  /  Decimal columns ','  /  金额列 ')+
+      (state.result.numbers.join(' · ')||t('None','无'));
+    for (const sel of ['.setup','#demo','#clear','#saveHtml']) document.querySelector(sel).hidden=true;
+  }
+  for(const [key,value] of Object.entries(copy)) $(key).textContent=value;
+  $('query').placeholder=t('Find a key or value','搜索主键、列名或值');
+  $('query').setAttribute('aria-label',$('query').placeholder);
+  $('prev').setAttribute('aria-label',t('Previous','上一页'));
+  $('next').setAttribute('aria-label',t('Next','下一页'));
+  if (snapshot) return results();
+  $('sources').replaceChildren();
+  state.files.forEach(source);
+  $('compare').disabled=!state.files.every(x=>x?.table);
+  options();
+  results();
+}
+document.addEventListener('click',e=>{
+  for (const k of groups) if (!$(k).contains(e.target)) $(k).open=false;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape') for(const k of groups) $(k).open=false;});
+for (const event of ['drop','dragover']) document.addEventListener(event,e=>e.preventDefault());
+$('language').onclick=()=>{zh=!zh;render();};
+$('clear').onclick=()=>{clearFiles();render();};
+$('demo').onclick=loadDemo;
+$('compare').onclick=compare;
+$('prev').onclick=()=>{state.page--;rows();};
+$('next').onclick=()=>{state.page++;rows();};
+$('query').oninput=()=>{state.page=0;rows();};
+$('summary').onclick=()=>download(true);
+$('export').onclick=()=>download(false);
+$('saveHtml').onclick=saveHtml;
+if (snapshot) {
+  zh = snapshot.zh;
+  state.result = snapshot.result;
+  state.demo = snapshot.demo;
+  render();
+} else loadDemo();
+</script>
+</html>
