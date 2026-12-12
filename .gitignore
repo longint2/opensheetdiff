@@ -11,3 +11,5 @@ node_modules/
 !test/cases/**/before.csv
 !test/cases/**/after.csv
 !test/cases/cases.json
+
+!src/template.html

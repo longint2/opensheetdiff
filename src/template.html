@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OpenSheetDiff</title>
+<style>/*STYLE*/</style>
+<main>
+  <header>
+    <div class="brand"><svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#5847cd"/><path d="M8 9h9v8H8zm0 10h9v8H8z" fill="#fff"/><path d="M19 9h9v8h-9z" fill="#b8b5ff"/><path d="M19 19h9v8h-9z" fill="#78f1c6"/></svg>OpenSheetDiff</div>
+    <div class="row"><span id="offline"></span><button id="language"></button></div>
+  </header>
+  <div class="row hero">
+    <div><h1 id="title"></h1><p id="intro"></p></div>
+    <div class="row"><button id="demo"></button><button id="clear"></button></div>
+  </div>
+  <section class="setup">
+    <div id="sources"></div>
+    <div id="options">
+      <details id="keys"><summary></summary><div class="choices"></div></details>
+      <details id="numbers"><summary></summary><div class="choices"></div></details>
+      <button id="compare" class="primary"></button>
+    </div>
+    <p id="hint"></p>
+  </section>
+  <div id="status" role="status"></div>
+  <div id="results" hidden>
+    <div class="row headline"><h2 id="heading"></h2><div class="row"><button id="summary"></button><button id="export"></button><button class="primary" id="saveHtml"></button></div></div>
+    <div id="totals"></div>
+    <section class="ledger">
+      <div class="row toolbar"><div id="tabs"></div><input id="query" type="search"></div>
+      <div id="table"></div>
+      <div class="row pages"><span id="count"></span><div class="row"><button id="prev">←</button><span id="page"></span><button id="next">→</button></div></div>
+    </section>
+    <p id="privacy"></p>
+  </div>
+  <footer><span>OpenSheetDiff &nbsp; / &nbsp; v0.1.0</span><span id="limits"></span></footer>
+</main>
+<script type="application/json" id="snapshot">null</script>
+<script>/*CORE*/</script>
+<script>/*XLSX*/</script>
+<script>/*APP*/</script>
+</html>
