@@ -12,10 +12,16 @@ for (const [i,fixture] of fixtures.entries()) {
     const paths = ['before','after'].map(name=>join(__dirname,'cases',fixture.name,name+'.csv'));
     const args = ['--key',fixture.key];
     if (i===6) args.push('--decimal','amount');
+    for (const column of fixture.ignored || []) args.push('--ignore',column);
     const output = spawnSync(process.execPath,[join(__dirname,'../cli.js'),...paths,...args],{encoding:'utf8'});
     assert.equal(output.status,{equal:0,changed:1,ambiguous:2}[fixture.expected]);
     const result = JSON.parse(output.stdout || output.stderr);
     assert.equal(result.status,fixture.expected);
+    if (fixture.ignored) {
+      assert.deepEqual(result.ignored,fixture.ignored);
+      assert.deepEqual(result.counts,{added:1,removed:1,changed:1,unchanged:1,cells:1});
+      assert.doesNotMatch(output.stdout,/hidden-|2026-12/);
+    }
     if (i===0) assert.deepEqual(result.issue,{code:'duplicateHeader',side:'before',name:'amount',first:2,second:3});
     if (i===1) assert.equal(result.counts.cells,2);
     if (i===3) assert.equal(result.issue.code,'duplicateKey');
@@ -54,4 +60,27 @@ test('summary contains counts only',()=>{
   const files = ['before','after'].map(k=>join(__dirname,'cases',fixtures[1].name,k+'.csv'));
   const r=spawnSync(process.execPath,[join(__dirname,'../cli.js'),...files,'--key','order_id','--summary']);
   assert.deepEqual(Object.keys(JSON.parse(r.stdout)),['status','counts']);
+});
+
+test('explicit exclusions reconcile asymmetric schemas and omit values in both directions',()=>{
+  const a=csv('id,old,x,stamp\n1,private,a,m1\n2,private,b,m2');
+  const b=csv('stamp,x,id,new\nm3,a,1,private\nm4,c,3,private');
+  for (const [l,r] of [[a,b],[b,a]]) {
+    assert.throws(()=>compare(l,r,['id'],[],['old']),{code:'schema'});
+    const x=compare(l,r,['id'],[],['old','new','stamp']);
+    assert.deepEqual(x.counts,{added:1,removed:1,changed:0,unchanged:1,cells:0});
+    assert.doesNotMatch(JSON.stringify(x),/private|m[1234]/);
+    for (const row of x.changes) assert.deepEqual(Object.keys(row.values).sort(),['id','x']);
+  }
+});
+
+test('ignore never masks key conflicts or silently accepts typos',()=>{
+  const a=csv('id,note\n1,x');
+  const b=csv('id,note\n1,y');
+  assert.equal(compare(a,b,['id'],[],['note']).status,'equal');
+  assert.equal(compare(a,b,['id']).status,'changed');
+  for (const ignored of [['id'],['unknown'],['note','note']])
+    assert.throws(()=>compare(a,b,['id'],[],ignored),{code:'selection'});
+  assert.throws(()=>compare(a,b,['id'],['note'],['note']),{code:'selection'});
+  assert.throws(()=>compare(a,csv('id,note\n1,a\n1,b'),['id'],[],['note']),{code:'duplicateKey'});
 });

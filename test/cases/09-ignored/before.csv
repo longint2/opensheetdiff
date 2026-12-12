@@ -1,0 +1,4 @@
+order_id,amount,updated_at,internal
+A,10.00,2026-12-01,hidden-consignee
+B,23.00,2026-12-01,hidden-buyer
+C,50.00,2026-12-02,hidden-sender

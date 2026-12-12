@@ -113,17 +113,21 @@ const SheetDiff = (() => {
     return map;
   }
 
-  function compare(a,b,keys,numbers=[]) {
-    if (a.headers.length !== b.headers.length || a.headers.some(h=>!b.index.has(h))) {
-      fail('schema', {onlyBefore:a.headers.filter(h=>!b.index.has(h)),
-        onlyAfter:b.headers.filter(h=>!a.index.has(h))});
-    }
-    const selected = [...keys,...numbers];
+  function compare(a,b,keys,numbers=[],ignored=[]) {
+    const skip = new Set(ignored);
+    const selected = [...keys,...numbers,...ignored];
     if (!keys.length || new Set(selected).size !== selected.length ||
-        selected.some(h=>!a.index.has(h))) fail('selection');
+        ignored.some(h=>!a.index.has(h) && !b.index.has(h))) fail('selection');
+    const onlyBefore = a.headers.filter(h=>!skip.has(h) && !b.index.has(h));
+    const onlyAfter = b.headers.filter(h=>!skip.has(h) && !a.index.has(h));
+    if (onlyBefore.length || onlyAfter.length) fail('schema', {onlyBefore,onlyAfter});
+    if ([...keys,...numbers].some(h=>!a.index.has(h))) fail('selection');
+    const visible = a.headers.filter(h=>!skip.has(h));
+    const project = (table,row) =>
+      Object.fromEntries(visible.map(h=>[h,row.values[table.index.get(h)]]));
     const left = prepare(a,keys,numbers,'before');
     const right = prepare(b,keys,numbers,'after');
-    const fields = a.headers.filter(h=>!keys.includes(h)).map(name=>({
+    const fields = visible.filter(h=>!keys.includes(h)).map(name=>({
       name, i:a.index.get(name), j:b.index.get(name), d:numbers.indexOf(name)
     }));
     const changes = [];
@@ -133,7 +137,7 @@ const SheetDiff = (() => {
       if (!next) {
         counts.removed++;
         changes.push({kind:'removed', key:old.id, beforeLine:old.line,
-          values:Object.fromEntries(a.headers.map((h,i)=>[h,old.values[i]]))});
+          values:project(a,old)});
         continue;
       }
       const edits = [];
@@ -152,10 +156,10 @@ const SheetDiff = (() => {
       if (!left.has(token)) {
         counts.added++;
         changes.push({kind:'added', key:next.id, afterLine:next.line,
-          values:Object.fromEntries(b.headers.map((h,i)=>[h,next.values[i]]))});
+          values:project(b,next)});
       }
     }
-    return {status:changes.length ? 'changed' : 'equal', keys, numbers, counts, changes};
+    return {status:changes.length ? 'changed' : 'equal', keys, numbers, ...(ignored.length ? {ignored} : {}), counts, changes};
   }
   return {Problem,fail,utf8,csv,table,compare,maxBytes,maxCells,maxRows,maxCols};
 })();

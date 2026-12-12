@@ -9,11 +9,11 @@ const add = (parent, tag, text='', cls='')=>{
 };
 let zh = navigator.language.startsWith('zh');
 const t = (en,cn)=>zh ? cn : en;
-const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],filter:'all',page:0};
+const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],ignored:[],filter:'all',page:0};
 const snapshot = JSON.parse($('snapshot').textContent);
 // Capture the empty template before file names, fields or results reach the DOM.
 const template = snapshot ? null : document.documentElement.cloneNode(true);
-const groups = ['keys','numbers'];
+const groups = ['keys','numbers','ignored'];
 const statusName = key=>({
   added:t('Added','新增'),removed:t('Removed','删除'),changed:t('Changed','修改'),
   unchanged:t('Unchanged','未变'),all:t('All changes','全部差异')
@@ -32,8 +32,8 @@ function explain(error) {
       '第 '+c.first+'、'+c.second+' 行的主键重复。请增加一个主键列，或核对原表。'),
     emptyKey:t('Missing key in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行的主键列“'+c.column+'”为空。'),
     decimal:t('Expected a plain decimal in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行“'+c.column+'”不是普通十进制数，请核对或取消该列的金额比较。'),
-    schema:t('Column names differ.','列名不一致，请先对齐两表。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
-    selection:t('Choose at least one key. Key and decimal columns must be separate.','请至少选择一列主键，主键和金额列不能重叠。'),
+    schema:t('Column names differ. Align them or explicitly ignore the extra columns.','列名不一致，请对齐两表或明确选择要忽略的额外列。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
+    selection:t('Choose at least one key. Key, decimal and ignored columns must be distinct.','请至少选择一列主键，主键、金额列和忽略列不能重叠。'),
     noHeader:t('Column '+c.column+' has no header.','第 '+c.column+' 列没有列名。'),
     empty:t('No header row found.','未找到表头。'),
     width:t('Row '+c.line+' has '+c.actual+' fields. Expected '+c.expected+'.','第 '+c.line+' 行有 '+c.actual+' 列，表头有 '+c.expected+' 列。'),
@@ -61,6 +61,7 @@ function loadDemo() {
   state.demo = true;
   state.keys = ['order_id'];
   state.numbers = ['amount'];
+  state.ignored = [];
   const header='order_id,region,amount,status\n';
   const records = [
     ['SO-1048,Tokyo,148.00,Paid','SO-1049,London,99.50,Paid','SO-1050,Paris,160.00,Pending',
@@ -79,6 +80,7 @@ function clearFiles() {
   state.files = [null,null];
   state.keys = [];
   state.numbers = [];
+  state.ignored = [];
   state.demo = false;
 }
 function selectable() {
@@ -90,6 +92,7 @@ function defaults() {
   const liked = names.find(h=>/^(order_?id|id|订单号|编号)$/i.test(h));
   state.keys = names.length ? [liked || names[0]] : [];
   state.numbers = [];
+  state.ignored = [];
 }
 async function readFile(file,i,sheetIndex=0,book=null) {
   if (!file) return;
@@ -146,15 +149,28 @@ function source(item,i) {
 }
 function captions() {
   for (const key of groups) {
-    const prefix = key==='keys' ? t('Match by','主键') : t('Exact decimals','金额列');
+    const prefix = key==='keys' ? t('Match by','主键') : key==='numbers' ? t('Exact decimals','金额列') : t('Ignore columns','忽略列');
     const summary = $(key).querySelector('summary');
     summary.textContent = prefix+'  ·  '+(state[key].join(', ') || t('None','未选择'));
     summary.title = summary.textContent;
   }
 }
 function options() {
-  const names = selectable();
+  const common = selectable();
+  const [a,b] = state.files.map(x=>x?.table);
+  const all = a && b ? [...new Set([...a.headers,...b.headers])] : [];
+  const boxes = {};
+  function sync() {
+    for (const group of groups) for (const [name,check] of boxes[group]) {
+      check.checked = state[group].includes(name);
+      check.disabled = group==='ignored'
+        ? state.keys.includes(name) || state.numbers.includes(name)
+        : state.ignored.includes(name);
+    }
+  }
   for (const key of groups) {
+    const names = key==='ignored' ? all : common;
+    boxes[key] = new Map();
     const details = $(key);
     details.open=false;
     details.classList.toggle('disabled',!names.length);
@@ -162,33 +178,38 @@ function options() {
     choices.replaceChildren();
     details.querySelector('summary').onclick = e=>{
       if (!names.length) e.preventDefault();
-      $(key==='keys'?'numbers':'keys').open=false;
+      for (const other of groups) if (other!==key) $(other).open=false;
     };
     for (const name of names) {
       const label = add(choices,'label');
       const check = add(label,'input');
       check.type='checkbox';
-      check.checked=state[key].includes(name);
+      boxes[key].set(name,check);
       label.append(name);
+      if (!a.index.has(name) || !b.index.has(name)) {
+        add(label,'small', a.index.has(name) ? t('A only','仅 A') : t('B only','仅 B'));
+      }
       check.onchange = ()=>{
         invalidate();
         if (check.checked) {
           state[key].push(name);
-          const other = key==='keys'?'numbers':'keys';
-          state[other] = state[other].filter(x=>x!==name);
-          $(other).querySelectorAll('input')[names.indexOf(name)].checked=false;
+          for (const other of groups) if (other!==key) {
+            state[other] = state[other].filter(x=>x!==name);
+          }
         } else state[key]=state[key].filter(x=>x!==name);
+        sync();
         captions();
         results();
       };
     }
   }
+  sync();
   captions();
 }
 function compare() {
   invalidate();
   try {
-    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers);
+    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers,state.ignored);
   } catch(error) { state.error = error; }
   render();
 }
@@ -200,7 +221,7 @@ function results() {
   if (state.error) errors.push(explain(state.error));
   $('status').className = errors.length ? 'error' : '';
   $('status').textContent = errors.length ? t('Comparison stopped. ','无法确认是否一致。')+errors.join(' / ') :
-    result ? '' : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
+    result ? (result.ignored?.length ? t('Excluded from comparison and detail exports: ','以下列的值已从比较和明细导出中排除：')+result.ignored.map(x=>JSON.stringify(x)).join(', ') : '') : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
       t('Choose both files to start. Nothing is uploaded.','请分别选择两份文件。数据仅在本机处理。');
   if (!result) {
     $('table').replaceChildren();
@@ -209,7 +230,7 @@ function results() {
   }
   const counts = result.counts;
   $('heading').textContent = (state.demo ? t('Demo · ','示例 · ') : '')+
-    (result.changes.length ? t(fmt(result.changes.length)+' rows differ',fmt(result.changes.length)+' 行有差异') : t('Tables match','两表一致'));
+    (result.changes.length ? t(fmt(result.changes.length)+' rows differ',fmt(result.changes.length)+' 行有差异') : result.ignored?.length ? t('Included columns match','参与对比的列一致') : t('Tables match','两表一致'));
   $('totals').replaceChildren();
   for (const k of ['added','removed','changed','unchanged']) {
     const card = add($('totals'),'div','','card '+k);
@@ -294,8 +315,8 @@ function render() {
     intro:state.demo ? t('Sample orders are loaded. Pick your first file to replace both samples.','当前为虚构订单示例。选择第一份文件后会自动清除两份示例。') :
       t('Match records by key, even if rows or columns moved.','按主键匹配记录，行列顺序变化不影响结果。'),
     compare:t('Compare tables','开始对比'),summary:t('Save counts','导出摘要'),export:t('Save details · JSON','导出明细 · JSON'),
-    hint:t('Keys stay as text. Decimal columns ignore trailing zeros. Excel uses stored values, not display formatting.',
-      '主键保留前导零。金额列按十进制精确比较，忽略末尾零。Excel 只读取存储值，不比较显示格式。'),
+    hint:t('Keys stay as text. Decimal columns ignore trailing zeros. Clear a column’s current role before excluding or restoring it. Excel uses stored values, not display formatting.',
+      '主键保留前导零。金额列按十进制精确比较，忽略末尾零。切换忽略状态前请先取消该列原有勾选。Excel 只读取存储值，不比较显示格式。'),
     privacy:t('Counts contain no row data. Details include all differences, even when filtered.','摘要仅含状态与计数。明细包含全部差异和相关原值，不受当前筛选影响。'),
     limits:t('Per file · 12 MiB · 50,000 rows · 512 columns · 500,000 cells','每份文件上限 · 12 MiB · 5 万行 · 512 列 · 50 万个单元格')
   };

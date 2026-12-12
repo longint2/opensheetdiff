@@ -13,14 +13,14 @@ header{padding:20px 0;border-bottom:1px solid var(--line)}
 .brand{font-size:22px;font-weight:730;letter-spacing:-.8px}
 #offline,p,footer,small,#count,.pages{font-size:13px;color:var(--muted)}
 #offline:before{content:"";margin-right:7px;display:inline-block;background:#14a97e;width:8px;height:8px;border-radius:50%}
-h1,h2,p{margin:0}h1{font-size:31px;line-height:1.3;letter-spacing:-.9px}h2{font-size:20px;letter-spacing:-.3px}
+h1,h2,p{margin:0}h1{font-size:31px;line-height:1.3;letter-spacing:-.9px}h2{overflow-wrap:anywhere;font-size:20px;letter-spacing:-.3px}
 button,select,summary,input{font:inherit;color:inherit;border:1px solid #d9dae5;background:white;border-radius:8px;padding:8px 13px;max-width:100%;min-width:0}
 button,select,summary,label{cursor:pointer}
 button:hover:not(:disabled),summary:hover,.source.over{border-color:#8d7ff0;color:var(--accent)}
 button:disabled,details.disabled{opacity:.55;cursor:not-allowed}
 :focus-visible{outline:3px solid #aa9ffc;outline-offset:2px}
 #language,.pages button{font-size:13px;padding:5px 11px}
-.hero{margin:26px 0 19px}#intro{margin-top:6px;font-size:14px}
+.hero{margin:26px 0 19px}#intro{overflow-wrap:anywhere;margin-top:6px;font-size:14px}
 section,.card{background:white;border:1px solid var(--line);border-radius:15px;box-shadow:0 2px 3px #252a5904}
 .setup{padding:19px 21px}#sources{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 .source{border:1.5px dashed #c8c8e4;border-radius:11px;background:#fbfbfe;padding:16px;min-width:0;gap:9px}
@@ -31,13 +31,13 @@ section,.card{background:white;border:1px solid var(--line);border-radius:15px;b
 .source:nth-child(2) i{background:#def7ef;color:#127966}
 .file div{min-width:0}.file b{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .file small{display:block}
-#options{display:grid;grid-template-columns:1fr 1fr minmax(170px,22%);gap:16px;margin:16px 0 10px}
+#options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(145px,18%);gap:16px;margin:16px 0 10px}
 details{position:relative;min-width:0}
 summary{list-style:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding-right:28px}
 summary::-webkit-details-marker{display:none}summary:after{content:"⌄";position:absolute;right:13px;color:var(--muted)}
 .choices{position:absolute;width:100%;top:calc(100% + 4px);z-index:3;box-shadow:0 10px 34px #2023381a;border:1px solid var(--line);background:white;padding:6px;border-radius:10px;max-height:235px;overflow:auto}
 label{display:flex;padding:8px;align-items:center;gap:9px;overflow-wrap:anywhere}
-label:hover{background:var(--bg)}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex-shrink:0}
+label:has(:disabled){color:var(--muted);cursor:not-allowed}label:hover{background:var(--bg)}input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px;flex-shrink:0}
 .primary{background:var(--accent);color:white;border-color:var(--accent);font-weight:600}
 button.primary:hover:not(:disabled){background:#4232ad;color:white}
 #status:not(:empty){border:1px solid #dad5fc;padding:14px 18px;background:#efedff;color:#5142b1;border-radius:10px;margin-top:16px;overflow-wrap:anywhere}
@@ -68,7 +68,7 @@ button.primary:hover:not(:disabled){background:#4232ad;color:white}
 footer{border-top:1px solid var(--line);margin:32px 0 18px;padding:15px 0;font-size:12px}
 [hidden]{display:none!important}
 @media(max-width:840px){
- #sources{gap:10px}.source{padding:12px}#options{gap:10px;grid-template-columns:1fr 1fr 140px}
+ #sources{gap:10px}.source{padding:12px}#options{gap:10px;grid-template-columns:1fr 1fr}
  .entry{grid-template-columns:12% 18% auto 14%;padding:12px 15px}.card{padding:13px}
 }
 @media(max-width:680px){
@@ -97,6 +97,7 @@ footer{border-top:1px solid var(--line);margin:32px 0 18px;padding:15px 0;font-s
     <div id="options">
       <details id="keys"><summary></summary><div class="choices"></div></details>
       <details id="numbers"><summary></summary><div class="choices"></div></details>
+      <details id="ignored"><summary></summary><div class="choices"></div></details>
       <button id="compare" class="primary"></button>
     </div>
     <p id="hint"></p>
@@ -112,7 +113,7 @@ footer{border-top:1px solid var(--line);margin:32px 0 18px;padding:15px 0;font-s
     </section>
     <p id="privacy"></p>
   </div>
-  <footer><span>OpenSheetDiff &nbsp; / &nbsp; v0.1.0</span><span id="limits"></span></footer>
+  <footer><span>OpenSheetDiff &nbsp; / &nbsp; v0.2.0</span><span id="limits"></span></footer>
 </main>
 <script type="application/json" id="snapshot">null</script>
 <script>// The browser and CLI use exactly the same parser and comparison rules.
@@ -230,17 +231,21 @@ const SheetDiff = (() => {
     return map;
   }
 
-  function compare(a,b,keys,numbers=[]) {
-    if (a.headers.length !== b.headers.length || a.headers.some(h=>!b.index.has(h))) {
-      fail('schema', {onlyBefore:a.headers.filter(h=>!b.index.has(h)),
-        onlyAfter:b.headers.filter(h=>!a.index.has(h))});
-    }
-    const selected = [...keys,...numbers];
+  function compare(a,b,keys,numbers=[],ignored=[]) {
+    const skip = new Set(ignored);
+    const selected = [...keys,...numbers,...ignored];
     if (!keys.length || new Set(selected).size !== selected.length ||
-        selected.some(h=>!a.index.has(h))) fail('selection');
+        ignored.some(h=>!a.index.has(h) && !b.index.has(h))) fail('selection');
+    const onlyBefore = a.headers.filter(h=>!skip.has(h) && !b.index.has(h));
+    const onlyAfter = b.headers.filter(h=>!skip.has(h) && !a.index.has(h));
+    if (onlyBefore.length || onlyAfter.length) fail('schema', {onlyBefore,onlyAfter});
+    if ([...keys,...numbers].some(h=>!a.index.has(h))) fail('selection');
+    const visible = a.headers.filter(h=>!skip.has(h));
+    const project = (table,row) =>
+      Object.fromEntries(visible.map(h=>[h,row.values[table.index.get(h)]]));
     const left = prepare(a,keys,numbers,'before');
     const right = prepare(b,keys,numbers,'after');
-    const fields = a.headers.filter(h=>!keys.includes(h)).map(name=>({
+    const fields = visible.filter(h=>!keys.includes(h)).map(name=>({
       name, i:a.index.get(name), j:b.index.get(name), d:numbers.indexOf(name)
     }));
     const changes = [];
@@ -250,7 +255,7 @@ const SheetDiff = (() => {
       if (!next) {
         counts.removed++;
         changes.push({kind:'removed', key:old.id, beforeLine:old.line,
-          values:Object.fromEntries(a.headers.map((h,i)=>[h,old.values[i]]))});
+          values:project(a,old)});
         continue;
       }
       const edits = [];
@@ -269,10 +274,10 @@ const SheetDiff = (() => {
       if (!left.has(token)) {
         counts.added++;
         changes.push({kind:'added', key:next.id, afterLine:next.line,
-          values:Object.fromEntries(b.headers.map((h,i)=>[h,next.values[i]]))});
+          values:project(b,next)});
       }
     }
-    return {status:changes.length ? 'changed' : 'equal', keys, numbers, counts, changes};
+    return {status:changes.length ? 'changed' : 'equal', keys, numbers, ...(ignored.length ? {ignored} : {}), counts, changes};
   }
   return {Problem,fail,utf8,csv,table,compare,maxBytes,maxCells,maxRows,maxCols};
 })();
@@ -425,11 +430,11 @@ const add = (parent, tag, text='', cls='')=>{
 };
 let zh = navigator.language.startsWith('zh');
 const t = (en,cn)=>zh ? cn : en;
-const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],filter:'all',page:0};
+const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],ignored:[],filter:'all',page:0};
 const snapshot = JSON.parse($('snapshot').textContent);
 // Capture the empty template before file names, fields or results reach the DOM.
 const template = snapshot ? null : document.documentElement.cloneNode(true);
-const groups = ['keys','numbers'];
+const groups = ['keys','numbers','ignored'];
 const statusName = key=>({
   added:t('Added','新增'),removed:t('Removed','删除'),changed:t('Changed','修改'),
   unchanged:t('Unchanged','未变'),all:t('All changes','全部差异')
@@ -448,8 +453,8 @@ function explain(error) {
       '第 '+c.first+'、'+c.second+' 行的主键重复。请增加一个主键列，或核对原表。'),
     emptyKey:t('Missing key in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行的主键列“'+c.column+'”为空。'),
     decimal:t('Expected a plain decimal in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行“'+c.column+'”不是普通十进制数，请核对或取消该列的金额比较。'),
-    schema:t('Column names differ.','列名不一致，请先对齐两表。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
-    selection:t('Choose at least one key. Key and decimal columns must be separate.','请至少选择一列主键，主键和金额列不能重叠。'),
+    schema:t('Column names differ. Align them or explicitly ignore the extra columns.','列名不一致，请对齐两表或明确选择要忽略的额外列。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
+    selection:t('Choose at least one key. Key, decimal and ignored columns must be distinct.','请至少选择一列主键，主键、金额列和忽略列不能重叠。'),
     noHeader:t('Column '+c.column+' has no header.','第 '+c.column+' 列没有列名。'),
     empty:t('No header row found.','未找到表头。'),
     width:t('Row '+c.line+' has '+c.actual+' fields. Expected '+c.expected+'.','第 '+c.line+' 行有 '+c.actual+' 列，表头有 '+c.expected+' 列。'),
@@ -477,6 +482,7 @@ function loadDemo() {
   state.demo = true;
   state.keys = ['order_id'];
   state.numbers = ['amount'];
+  state.ignored = [];
   const header='order_id,region,amount,status\n';
   const records = [
     ['SO-1048,Tokyo,148.00,Paid','SO-1049,London,99.50,Paid','SO-1050,Paris,160.00,Pending',
@@ -495,6 +501,7 @@ function clearFiles() {
   state.files = [null,null];
   state.keys = [];
   state.numbers = [];
+  state.ignored = [];
   state.demo = false;
 }
 function selectable() {
@@ -506,6 +513,7 @@ function defaults() {
   const liked = names.find(h=>/^(order_?id|id|订单号|编号)$/i.test(h));
   state.keys = names.length ? [liked || names[0]] : [];
   state.numbers = [];
+  state.ignored = [];
 }
 async function readFile(file,i,sheetIndex=0,book=null) {
   if (!file) return;
@@ -562,15 +570,28 @@ function source(item,i) {
 }
 function captions() {
   for (const key of groups) {
-    const prefix = key==='keys' ? t('Match by','主键') : t('Exact decimals','金额列');
+    const prefix = key==='keys' ? t('Match by','主键') : key==='numbers' ? t('Exact decimals','金额列') : t('Ignore columns','忽略列');
     const summary = $(key).querySelector('summary');
     summary.textContent = prefix+'  ·  '+(state[key].join(', ') || t('None','未选择'));
     summary.title = summary.textContent;
   }
 }
 function options() {
-  const names = selectable();
+  const common = selectable();
+  const [a,b] = state.files.map(x=>x?.table);
+  const all = a && b ? [...new Set([...a.headers,...b.headers])] : [];
+  const boxes = {};
+  function sync() {
+    for (const group of groups) for (const [name,check] of boxes[group]) {
+      check.checked = state[group].includes(name);
+      check.disabled = group==='ignored'
+        ? state.keys.includes(name) || state.numbers.includes(name)
+        : state.ignored.includes(name);
+    }
+  }
   for (const key of groups) {
+    const names = key==='ignored' ? all : common;
+    boxes[key] = new Map();
     const details = $(key);
     details.open=false;
     details.classList.toggle('disabled',!names.length);
@@ -578,33 +599,38 @@ function options() {
     choices.replaceChildren();
     details.querySelector('summary').onclick = e=>{
       if (!names.length) e.preventDefault();
-      $(key==='keys'?'numbers':'keys').open=false;
+      for (const other of groups) if (other!==key) $(other).open=false;
     };
     for (const name of names) {
       const label = add(choices,'label');
       const check = add(label,'input');
       check.type='checkbox';
-      check.checked=state[key].includes(name);
+      boxes[key].set(name,check);
       label.append(name);
+      if (!a.index.has(name) || !b.index.has(name)) {
+        add(label,'small', a.index.has(name) ? t('A only','仅 A') : t('B only','仅 B'));
+      }
       check.onchange = ()=>{
         invalidate();
         if (check.checked) {
           state[key].push(name);
-          const other = key==='keys'?'numbers':'keys';
-          state[other] = state[other].filter(x=>x!==name);
-          $(other).querySelectorAll('input')[names.indexOf(name)].checked=false;
+          for (const other of groups) if (other!==key) {
+            state[other] = state[other].filter(x=>x!==name);
+          }
         } else state[key]=state[key].filter(x=>x!==name);
+        sync();
         captions();
         results();
       };
     }
   }
+  sync();
   captions();
 }
 function compare() {
   invalidate();
   try {
-    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers);
+    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers,state.ignored);
   } catch(error) { state.error = error; }
   render();
 }
@@ -616,7 +642,7 @@ function results() {
   if (state.error) errors.push(explain(state.error));
   $('status').className = errors.length ? 'error' : '';
   $('status').textContent = errors.length ? t('Comparison stopped. ','无法确认是否一致。')+errors.join(' / ') :
-    result ? '' : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
+    result ? (result.ignored?.length ? t('Excluded from comparison and detail exports: ','以下列的值已从比较和明细导出中排除：')+result.ignored.map(x=>JSON.stringify(x)).join(', ') : '') : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
       t('Choose both files to start. Nothing is uploaded.','请分别选择两份文件。数据仅在本机处理。');
   if (!result) {
     $('table').replaceChildren();
@@ -625,7 +651,7 @@ function results() {
   }
   const counts = result.counts;
   $('heading').textContent = (state.demo ? t('Demo · ','示例 · ') : '')+
-    (result.changes.length ? t(fmt(result.changes.length)+' rows differ',fmt(result.changes.length)+' 行有差异') : t('Tables match','两表一致'));
+    (result.changes.length ? t(fmt(result.changes.length)+' rows differ',fmt(result.changes.length)+' 行有差异') : result.ignored?.length ? t('Included columns match','参与对比的列一致') : t('Tables match','两表一致'));
   $('totals').replaceChildren();
   for (const k of ['added','removed','changed','unchanged']) {
     const card = add($('totals'),'div','','card '+k);
@@ -710,8 +736,8 @@ function render() {
     intro:state.demo ? t('Sample orders are loaded. Pick your first file to replace both samples.','当前为虚构订单示例。选择第一份文件后会自动清除两份示例。') :
       t('Match records by key, even if rows or columns moved.','按主键匹配记录，行列顺序变化不影响结果。'),
     compare:t('Compare tables','开始对比'),summary:t('Save counts','导出摘要'),export:t('Save details · JSON','导出明细 · JSON'),
-    hint:t('Keys stay as text. Decimal columns ignore trailing zeros. Excel uses stored values, not display formatting.',
-      '主键保留前导零。金额列按十进制精确比较，忽略末尾零。Excel 只读取存储值，不比较显示格式。'),
+    hint:t('Keys stay as text. Decimal columns ignore trailing zeros. Clear a column’s current role before excluding or restoring it. Excel uses stored values, not display formatting.',
+      '主键保留前导零。金额列按十进制精确比较，忽略末尾零。切换忽略状态前请先取消该列原有勾选。Excel 只读取存储值，不比较显示格式。'),
     privacy:t('Counts contain no row data. Details include all differences, even when filtered.','摘要仅含状态与计数。明细包含全部差异和相关原值，不受当前筛选影响。'),
     limits:t('Per file · 12 MiB · 50,000 rows · 512 columns · 500,000 cells','每份文件上限 · 12 MiB · 5 万行 · 512 列 · 50 万个单元格')
   };

@@ -46,5 +46,15 @@
     "key": "order_id",
     "expected": "changed",
     "reason": "引号中的逗号和换行属于一个单元格。"
+  },
+  {
+    "name": "09-ignored",
+    "key": "order_id",
+    "ignored": [
+      "updated_at",
+      "internal"
+    ],
+    "expected": "changed",
+    "reason": "忽略更新时间和仅 A 有的备注列。A 未变，B 删除，C 金额变化，D 新增。"
   }
 ]

@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const { parseArgs } = require('node:util');
 const engine = require('./src/core.js');
 const help = [
-  'node cli.js before.csv after.csv --key order_id [--decimal amount] [--summary]',
-  'Repeat --key for composite keys and --decimal for multiple decimal columns.',
+  'node cli.js before.csv after.csv --key order_id [--decimal amount] [--ignore updated_at] [--summary]',
+  'Repeat --key, --decimal or --ignore for multiple columns. Ignored values are omitted from details.',
   'Use UTF-8 .csv or .tsv. Open the offline HTML app for .xlsx.',
   'Exit 0 = equal, 1 = changed, 2 = invalid or ambiguous.'
 ].join('\n');
@@ -28,12 +28,13 @@ function main() {
     options:{
       key:{type:'string',multiple:true},
       decimal:{type:'string',multiple:true},
+      ignore:{type:'string',multiple:true},
       summary:{type:'boolean'}, help:{type:'boolean',short:'h'}
     }
   });
   if (v.help) return console.log(help);
   if (files.length !== 2 || !v.key) engine.fail('usage',{help});
-  const result = engine.compare(load(files[0],'before'),load(files[1],'after'),v.key,v.decimal);
+  const result = engine.compare(load(files[0],'before'),load(files[1],'after'),v.key,v.decimal,v.ignore);
   console.log(JSON.stringify(v.summary ? {status:result.status,counts:result.counts} : result,null,2));
   process.exitCode = result.status === 'changed' ? 1 : 0;
 }
