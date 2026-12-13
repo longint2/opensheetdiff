@@ -19,6 +19,20 @@ The built-in example matches records on `order_id`. It treats `amount` as an exa
 
 **Save counts** exports only a status and counts. **Save details** and **Save HTML report** include every change, regardless of filters. They include keys, edited values, and all included fields for added or removed rows. Review before sharing. The standalone report can be searched offline. No source file is modified.
 
+## Compare exports with renamed headers
+
+If the two tables have different column names, **Pair renamed columns** shows unmatched fields from A and B. Pick one from each list, select **Pair columns** and review the suggested key. Names already present in both tables match automatically. Each unmatched field can belong to only one pair.
+
+Try the [bilingual sample](test/cases/10-mapped) with the two pairs below. Record `002` moved from row 3 to row 2 and its amount changed from 20.00 to 20.01. Record `001` kept its value, even though the new file displays fewer decimal places.
+
+~~~sh
+node cli.js test/cases/10-mapped/before.csv test/cases/10-mapped/after.csv --key order_id --decimal amount --map order_id=订单号 --map amount=总额
+~~~
+
+Rules and results use A’s names. Details include the selected pairs, and the counts-only export omits them. Ignoring a pair excludes both values. Clear that exclusion before unpairing. Replacing either input or changing sheets clears the pairs. If a header contains `=`, use the browser instead of the CLI.
+
+![Column pairs and original row numbers](docs/mapped.png)
+
 ## Ignore noisy columns
 
 Suppose both exports have an `updated_at` field that changes on every export, and only A has an `internal` column. Pick both in **Ignore columns** and compare again. Unmatched columns are labelled **A only** or **B only**. Exclusions reset when you replace a file or change sheets.
@@ -27,7 +41,7 @@ The report lists excluded column names. Their cell values are omitted from compa
 
 ## How the comparison works
 
-- The first CSV record or first nonempty worksheet row supplies column names. Header edges are trimmed. Names must be unique and nonempty. Both tables must have the same columns after exclusions, in any order. Data whitespace and case are significant.
+- The first CSV record or first nonempty worksheet row supplies column names. Header edges are trimmed. Names must be unique and nonempty. Both tables must have the same columns after mapping and exclusions, in any order. Data whitespace and case are significant.
 - Keys stay as text. `001` differs from `1`. A tuple of key values identifies each record. Blank key components and nonunique keys stop the run. The first blocking problem is shown.
 - Plain decimal comparison normalizes sign and zeros without converting to floating point. `1.00` equals `1`, while `0.10000000000000001` differs from `0.1`. Blanks differ from zero. Currency symbols, digit grouping, exponent notation and surrounding whitespace are rejected in decimal columns.
 - CSV uses UTF-8 and comma separators. TSV uses tabs. Double quotes can wrap delimiters and newlines. Escape a quote by doubling it. The first physical line of each record is reported. Blank lines within the file are records and must validate.

@@ -9,7 +9,7 @@ const add = (parent, tag, text='', cls='')=>{
 };
 let zh = navigator.language.startsWith('zh');
 const t = (en,cn)=>zh ? cn : en;
-const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],ignored:[],filter:'all',page:0};
+const state = {files:[null,null],demo:false,result:null,error:null,keys:[],numbers:[],ignored:[],mapping:[],manualKey:false,filter:'all',page:0};
 const snapshot = JSON.parse($('snapshot').textContent);
 // Capture the empty template before file names, fields or results reach the DOM.
 const template = snapshot ? null : document.documentElement.cloneNode(true);
@@ -32,7 +32,8 @@ function explain(error) {
       '第 '+c.first+'、'+c.second+' 行的主键重复。请增加一个主键列，或核对原表。'),
     emptyKey:t('Missing key in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行的主键列“'+c.column+'”为空。'),
     decimal:t('Expected a plain decimal in row '+c.line+', column '+c.column+'.','第 '+c.line+' 行“'+c.column+'”不是普通十进制数，请核对或取消该列的金额比较。'),
-    schema:t('Column names differ. Align them or explicitly ignore the extra columns.','列名不一致，请对齐两表或明确选择要忽略的额外列。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
+    mapping:t('Pair each unmatched column only once.','请将列名不同的列一一对应，同一列只能配对一次。'),
+    schema:t('Column names differ. Pair renamed columns or ignore extra columns.','列名不一致，请配对改名的列或忽略额外列。')+'  A '+JSON.stringify(c.onlyBefore)+'  B '+JSON.stringify(c.onlyAfter),
     selection:t('Choose at least one key. Key, decimal and ignored columns must be distinct.','请至少选择一列主键，主键、金额列和忽略列不能重叠。'),
     noHeader:t('Column '+c.column+' has no header.','第 '+c.column+' 列没有列名。'),
     empty:t('No header row found.','未找到表头。'),
@@ -62,6 +63,8 @@ function loadDemo() {
   state.keys = ['order_id'];
   state.numbers = ['amount'];
   state.ignored = [];
+  state.mapping = [];
+  state.manualKey = false;
   const header='order_id,region,amount,status\n';
   const records = [
     ['SO-1048,Tokyo,148.00,Paid','SO-1049,London,99.50,Paid','SO-1050,Paris,160.00,Pending',
@@ -81,18 +84,27 @@ function clearFiles() {
   state.keys = [];
   state.numbers = [];
   state.ignored = [];
+  state.mapping = [];
+  state.manualKey = false;
   state.demo = false;
 }
-function selectable() {
+function aligned() {
   const [a,b] = state.files.map(x=>x?.table);
-  return a && b ? a.headers.filter(h=>b.index.has(h)) : [];
+  return a && b ? [a,SheetDiff.align(a,b,state.mapping)] : [a,b];
 }
-function defaults() {
-  const names = selectable();
+function suggestKey() {
+  const [a,b] = aligned();
+  const names = a && b ? a.headers.filter(h=>b.index.has(h) &&
+    !state.numbers.includes(h) && !state.ignored.includes(h)) : [];
   const liked = names.find(h=>/^(order_?id|id|订单号|编号)$/i.test(h));
   state.keys = names.length ? [liked || names[0]] : [];
+}
+function defaults() {
   state.numbers = [];
   state.ignored = [];
+  state.mapping = [];
+  state.manualKey = false;
+  suggestKey();
 }
 async function readFile(file,i,sheetIndex=0,book=null) {
   if (!file) return;
@@ -155,9 +167,65 @@ function captions() {
     summary.title = summary.textContent;
   }
 }
+function columnPairs(a,b) {
+  const box = $('mapping');
+  box.replaceChildren();
+  const left = a && b ? a.headers.filter(h=>!b.index.has(h)) : [];
+  const right = a && b ? b.headers.filter(h=>!a.index.has(h)) : [];
+  box.hidden = !(left.length && right.length) && !state.mapping.length;
+  if (box.hidden) return;
+  add(box,'b',t('Pair renamed columns','配对改名的列'));
+  add(box,'p',t('Match A with B. Rules and reports use the name from A. Clear exclusions before pairing.',
+    '将 A 表和 B 表中的同一字段配对。规则和报告使用 A 表列名。请先解除相关列的忽略设置。'));
+  function update() {
+    invalidate();
+    if (!state.manualKey) suggestKey();
+    options();
+    results();
+  }
+  if (left.length && right.length) {
+    const picker = add(box,'div','','row picker');
+    const selects = [left,right].map((names,i)=>{
+      const select = add(picker,'select');
+      const caption = sideName(i)+t(' · Select column',' · 选择列');
+      select.setAttribute('aria-label',caption);
+      select.add(new Option(caption,''));
+      for (const name of names) {
+        const option = new Option(sideName(i)+' · '+name,name);
+        option.disabled = state.ignored.includes(name);
+        select.add(option);
+      }
+      return select;
+    });
+    const button = add(picker,'button',t('Pair columns','添加配对'));
+    button.disabled = true;
+    for (const select of selects) select.onchange = ()=>{
+      button.disabled = !selects.every(s=>s.value);
+    };
+    button.onclick = ()=>{
+      state.mapping.push(selects.map(s=>s.value));
+      update();
+    };
+  }
+  if (!state.mapping.length) return;
+  const pairs = add(box,'div','','row');
+  for (const pair of state.mapping) {
+    const chip = add(pairs,'div','','pair');
+    add(chip,'span',pair.join(' ↔ '));
+    const remove = add(chip,'button','×');
+    remove.setAttribute('aria-label',t('Unpair ','解除配对 ')+pair.join(' ↔ '));
+    remove.disabled = state.ignored.includes(pair[0]);
+    remove.onclick = ()=>{
+      state.mapping = state.mapping.filter(p=>p!==pair);
+      for (const group of ['keys','numbers']) state[group] = state[group].filter(h=>h!==pair[0]);
+      update();
+    };
+  }
+}
 function options() {
-  const common = selectable();
-  const [a,b] = state.files.map(x=>x?.table);
+  const [a,b] = aligned();
+  const common = a && b ? a.headers.filter(h=>b.index.has(h)) : [];
+  columnPairs(a,b);
   const all = a && b ? [...new Set([...a.headers,...b.headers])] : [];
   const boxes = {};
   function sync() {
@@ -191,12 +259,14 @@ function options() {
       }
       check.onchange = ()=>{
         invalidate();
+        if (key==='keys') state.manualKey=true;
         if (check.checked) {
           state[key].push(name);
           for (const other of groups) if (other!==key) {
             state[other] = state[other].filter(x=>x!==name);
           }
         } else state[key]=state[key].filter(x=>x!==name);
+        if (key==='ignored') columnPairs(a,b);
         sync();
         captions();
         results();
@@ -209,7 +279,7 @@ function options() {
 function compare() {
   invalidate();
   try {
-    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers,state.ignored);
+    state.result = SheetDiff.compare(state.files[0].table,state.files[1].table,state.keys,state.numbers,state.ignored,state.mapping);
   } catch(error) { state.error = error; }
   render();
 }
@@ -219,9 +289,14 @@ function results() {
   const errors = [];
   state.files.forEach((x,i)=>{ if (x?.error) errors.push(sideName(i)+' · '+explain(x.error)); });
   if (state.error) errors.push(explain(state.error));
+  const rules = [];
+  if (result?.mapping?.length) rules.push(t('Column pairs (A ↔ B) ','列配对（A ↔ B）')+
+    result.mapping.map(pair=>pair.map(x=>JSON.stringify(x)).join(' ↔ ')).join(' · '));
+  if (result?.ignored?.length) rules.push(t('Excluded from comparison and detail exports: ','以下列的值已从比较和明细导出中排除：')+
+    result.ignored.map(x=>JSON.stringify(x)).join(', '));
   $('status').className = errors.length ? 'error' : '';
   $('status').textContent = errors.length ? t('Comparison stopped. ','无法确认是否一致。')+errors.join(' / ') :
-    result ? (result.ignored?.length ? t('Excluded from comparison and detail exports: ','以下列的值已从比较和明细导出中排除：')+result.ignored.map(x=>JSON.stringify(x)).join(', ') : '') : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
+    result ? rules.join(' / ') : state.files.every(x=>x?.table) ? t('Review your key and decimal columns, then compare.','请确认主键和金额列，再开始对比。') :
       t('Choose both files to start. Nothing is uploaded.','请分别选择两份文件。数据仅在本机处理。');
   if (!result) {
     $('table').replaceChildren();

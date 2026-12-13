@@ -84,3 +84,46 @@ test('ignore never masks key conflicts or silently accepts typos',()=>{
   assert.throws(()=>compare(a,b,['id'],['note'],['note']),{code:'selection'});
   assert.throws(()=>compare(a,csv('id,note\n1,a\n1,b'),['id'],[],['note']),{code:'duplicateKey'});
 });
+
+test('map renamed IDs and decimals without changing original tables',()=>{
+  const a=csv('id,amt,note\n001,10.0,private-before\n002,20,private-removed');
+  const b=csv('total,ID,comment\n10,001,private-after\n12,003,private-added');
+  const pairs=[['id','ID'],['amt','total'],['note','comment']];
+  const r=compare(a,b,['id'],['amt'],['note'],pairs);
+  assert.deepEqual(r.counts,{changed:0,unchanged:1,cells:0,removed:1,added:1});
+  assert.deepEqual(r.mapping,pairs);
+  assert.deepEqual(r.changes[1].values,{id:'003',amt:'12'});
+  assert.doesNotMatch(JSON.stringify(r),/private-/);
+  assert.deepEqual(b.headers,['total','ID','comment']);
+  assert.throws(()=>compare(a,b,['id']),{code:'schema'});
+});
+
+test('column mapping rejects invalid, repeated and conflicting assignments',()=>{
+  const a=csv('id,x,y\na,1,2');
+  const b=csv('id,X,Y\na,1,2');
+  for(const pairs of [[['x','X'],['y','X']], [['x','X'],['x','Y']], [['x','id']],
+    [['z','X']], [['x','unknown']], [['id','Y']], [['x','X','Y']]]) {
+    assert.throws(()=>compare(a,b,['id'],[],[],pairs),{code:'mapping'});
+  }
+  assert.throws(()=>compare(a,b,['id'],[],[],[['x','X']]),{code:'schema'});
+  assert.throws(()=>compare(csv('id\n1'),csv('ID\n1\n1'),['id'],[],[],[['id','ID']]),{code:'duplicateKey'});
+  assert.equal(compare(csv('__proto__\n1'),csv('constructor\n1'),['__proto__'],[],[],
+    [['__proto__','constructor']]).status,'equal');
+});
+
+test('mapped CLI preserves original row locations and counts-only privacy',()=>{
+  const files=['before','after'].map(k=>join(__dirname,'cases','10-mapped',k+'.csv'));
+  const run=(...flags)=>spawnSync(process.execPath,[join(__dirname,'../cli.js'),...files,
+    '--key','order_id','--decimal','amount','--map','order_id=订单号',...flags],{encoding:'utf8'});
+  const r=run('--map','amount=总额');
+  assert.equal(r.status,1);
+  const out=JSON.parse(r.stdout);
+  assert.deepEqual(out.changes[0],{kind:'changed',key:['002'],beforeLine:3,afterLine:2,
+    edits:[{name:'amount',before:'20.00',after:'20.01'}]});
+  assert.deepEqual(Object.keys(JSON.parse(run('--map','amount=总额','--summary').stdout)),['status','counts']);
+  for (const bad of ['amount','amount=总额=金额','amount=金额']) {
+    const err=run('--map',bad);
+    assert.equal(err.status,2);
+    assert.equal(JSON.parse(err.stderr).issue.code,'mapping');
+  }
+});

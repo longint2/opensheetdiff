@@ -113,7 +113,24 @@ const SheetDiff = (() => {
     return map;
   }
 
-  function compare(a,b,keys,numbers=[],ignored=[]) {
+  // Only pair unmatched headers. Keep the original column indexes and row data.
+  function align(a,b,mapping) {
+    if (!mapping.length) return b;
+    const used = new Set(), rename = new Map();
+    for (const pair of mapping) {
+      if (!Array.isArray(pair) || pair.length !== 2) fail('mapping');
+      const [left,right] = pair;
+      if (!a.index.has(left) || !b.index.has(right) || b.index.has(left) ||
+          a.index.has(right) || used.has(left) || rename.has(right)) fail('mapping');
+      used.add(left);
+      rename.set(right,left);
+    }
+    const headers = b.headers.map(h=>rename.get(h) ?? h);
+    return {headers,index:new Map(headers.map((h,i)=>[h,i])),rows:b.rows};
+  }
+
+  function compare(a,b,keys,numbers=[],ignored=[],mapping=[]) {
+    b = align(a,b,mapping);
     const skip = new Set(ignored);
     const selected = [...keys,...numbers,...ignored];
     if (!keys.length || new Set(selected).size !== selected.length ||
@@ -159,8 +176,9 @@ const SheetDiff = (() => {
           values:project(b,next)});
       }
     }
-    return {status:changes.length ? 'changed' : 'equal', keys, numbers, ...(ignored.length ? {ignored} : {}), counts, changes};
+    return {status:changes.length ? 'changed' : 'equal', keys, numbers, ...(ignored.length ? {ignored} : {}),
+      ...(mapping.length ? {mapping} : {}), counts, changes};
   }
-  return {Problem,fail,utf8,csv,table,compare,maxBytes,maxCells,maxRows,maxCols};
+  return {Problem,fail,utf8,csv,table,align,compare,maxBytes,maxCells,maxRows,maxCols};
 })();
 if (typeof module !== 'undefined') module.exports = SheetDiff;
